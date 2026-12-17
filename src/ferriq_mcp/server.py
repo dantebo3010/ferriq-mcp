@@ -16,6 +16,12 @@ OpenQASM 2.0 text. Bit strings put qubit 0 on the right, as in Qiskit.
 Use check_equivalence or check_state to confirm that a circuit you wrote does
 what was asked before you present it."""
 
+FLOW_INSTRUCTIONS = """
+When you write, change or ship a circuit, state what it must do as facts and
+call flow_validate. Report its status and its coverage as they are: a PASS
+establishes only the properties marked ESTABLISHED, and an ERROR means nothing
+was concluded, so never put a value of your own in its place."""
+
 
 def parse_groups(value: str | None) -> list[str]:
     if not value:
@@ -33,7 +39,8 @@ def parse_groups(value: str | None) -> list[str]:
 
 
 def build_server(groups: list[str]) -> MCPServer:
-    server = MCPServer(name="ferriq", version=__version__, instructions=INSTRUCTIONS)
+    instructions = INSTRUCTIONS + (FLOW_INSTRUCTIONS if "flow" in groups else "")
+    server = MCPServer(name="ferriq", version=__version__, instructions=instructions)
     for group in groups:
         importlib.import_module(f".groups.{group}", __package__).register(server)
     return server
@@ -45,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
         "--tools",
         default=os.environ.get("FERRIQ_MCP_TOOLS"),
         help="Comma-separated tool groups: verify, simulate, hardware, tutor, unit-tests, "
-        "or all. Default: verify,simulate. Also read from FERRIQ_MCP_TOOLS.",
+        "flow, or all. Default: verify,simulate. Also read from FERRIQ_MCP_TOOLS.",
     )
     parser.add_argument("--version", action="version", version=f"ferriq-mcp {__version__}")
     args = parser.parse_args(argv)

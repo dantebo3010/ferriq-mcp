@@ -4,20 +4,22 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ferriq-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server that lets AI assistants verify, simulate and debug quantum circuits with Ferriq"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
 license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 authors = [{ name = "Bhargav Chickmagalur Nanjundappa" }]
-keywords = ["quantum", "mcp", "openqasm", "simulator", "verification"]
+keywords = ["quantum", "mcp", "openqasm", "simulator", "verification", "contracts"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
+    "Framework :: Pytest",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Software Development :: Testing",
 ]
 dependencies = [
     "ferriq>=0.2.0",
@@ -26,10 +28,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "anyio>=4"]
+# For `ferriq-flow check` on Python 3.10, which has no tomllib.
+flow = ["tomli>=2; python_version < '3.11'"]
+test = ["pytest>=8", "anyio>=4", "jsonschema>=4.18", "tomli>=2; python_version < '3.11'"]
 
 [project.scripts]
 ferriq-mcp = "ferriq_mcp.server:main"
+ferriq-flow = "ferriq_mcp.flow.cli:main"
+
+# Off unless a suite asks for it with --ferriq-flow or `ferriq_flow = true`.
+[project.entry-points.pytest11]
+ferriq_flow = "ferriq_mcp.flow.pytest_plugin"
 
 [project.urls]
 Homepage = "https://github.com/glanzz/ferriq-mcp"
@@ -52,8 +61,15 @@ select = ["E", "F", "I", "B", "UP"]
 # gate notes and expectation examples read better on one line
 "src/ferriq_mcp/groups/tutor.py" = ["E501"]
 "src/ferriq_mcp/groups/unit_tests.py" = ["E501"]
+"src/ferriq_mcp/groups/flow.py" = ["E501"]
 # eval cases are data: one case per line reads better than wrapped literals
 "evals/*.py" = ["E501"]
+"bench/*.py" = ["E501"]
 
 [tool.hatch.build.targets.sdist]
 exclude = [".github"]
+
+# This repository's own governed circuits: every .qasm under examples/flow needs a contract.
+[tool.ferriq-flow]
+governed = ["examples/flow/**/*.qasm"]
+exclude = ["examples/flow/scratch/**"]

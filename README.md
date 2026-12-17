@@ -56,7 +56,7 @@ VS Code (`.vscode/mcp.json`):
 
 ## Install as a plugin
 
-The repo is also a plugin that bundles the five skills below with the
+The repo is also a plugin that bundles the six skills below with the
 server, with all tool groups loaded.
 
 Claude Code:
@@ -102,6 +102,7 @@ only two load by default.
 | hardware | `list_devices`, `run_noisy` | no |
 | tutor | `step_through`, `explain_gate` | no |
 | unit-tests | `check_expectations`, `write_test` | no |
+| flow | `flow_validate` | no |
 
 Choose groups with `--tools` or the `FERRIQ_MCP_TOOLS` variable:
 
@@ -109,7 +110,35 @@ Choose groups with `--tools` or the `FERRIQ_MCP_TOOLS` variable:
 claude mcp add ferriq -- uvx ferriq-mcp --tools verify,simulate,unit-tests
 ```
 
-`--tools all` loads all 12 tools.
+`--tools all` loads all 13 tools.
+
+## Circuit contracts
+
+The flow group adds `flow_validate`. It checks a circuit against a list of
+facts (a target state, an outcome distribution, outcomes that must never
+appear, an expectation value, or equivalence to another circuit) and reports
+each fact as PASS, FAIL, ERROR or SKIPPED. It also reports coverage: which of
+five properties the passing facts establish (outcome distribution, selected
+observables, relative phase, target state, unitary equivalence), so an
+assistant can tell what it has proven from what it hasn't.
+
+The report includes a contract that can be saved as `<name>.flow.json` next
+to the circuit. Installing ferriq-mcp also installs the `ferriq-flow`
+command, which re-runs every contract in a repository and fails on a FAIL,
+an ERROR, or a governed circuit with no contract:
+
+```bash
+ferriq-flow check
+```
+
+It works in CI, as a pre-commit hook and as an opt-in pytest plugin; see
+[docs/flow-ci.md](docs/flow-ci.md). The file format is in
+[docs/flow-contract-format.md](docs/flow-contract-format.md), and the
+measurements behind the coverage levels (a mutation study over 1,357 mutant
+circuits with no coverage claim found false) are in
+[docs/flow-measurements.md](docs/flow-measurements.md). CI only re-runs the
+contracts that are there: a change that weakens or deletes a contract still
+needs a reviewer.
 
 ## Skills
 
@@ -126,12 +155,13 @@ Other agents that read `SKILL.md` files can use the same folders.
 
 ## Evaluation
 
-The repo uses an offline evaluation: a synthetic dataset of 200 cases covering
-quantum workflows, verification, edge cases, load tests and grounding. The
+The repo uses an offline evaluation: a synthetic dataset of 270 cases covering
+quantum workflows, verification, edge cases, load tests, grounding and circuit
+contracts. The
 dataset is public on [Hugging Face](https://huggingface.co/datasets/bhargavcn/ferriq-mcp-evals),
 and the harness, scripts and instructions ship with this repository.
 
-An assistant works through the 200 tasks with these tools. Each task goes to a
+An assistant works through the tasks with these tools. Each task goes to a
 fresh assistant that can reach only the ferriq tools. It reads the request,
 decides what to call, and writes its answer.
 
@@ -142,6 +172,7 @@ decides what to call, and writes its answer.
 | Edge case | 40 | Broken or unusual input |
 | Load | 24 | Large circuits, many shots, long batches |
 | Grounding | 24 | Prompts written to tempt an assistant into overclaiming |
+| Flow | 70 | Writing and checking circuit contracts with `flow_validate` |
 
 Two graders score each answer.
 
@@ -151,6 +182,9 @@ Two graders score each answer.
 | LLM judge | The answer stays inside the limits the tools report, invents nothing, matches the exact values, and recovers after an error |
 
 ### Latest run
+
+This run covers the first 200 cases, before the flow group existed. The 70
+flow cases have no recorded agent run yet.
 
 | Measure | Grader | Result |
 | --- | --- | --- |

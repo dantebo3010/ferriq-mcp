@@ -1,0 +1,7 @@
+- id: ferriq-flow-check
+  name: ferriq-flow check
+  description: Re-run every circuit contract and find governed circuits without one.
+  entry: ferriq-flow check
+  language: python
+  pass_filenames: false
+  files: '\.(qasm|flow\.json)$|^(pyproject\.toml|ferriq-flow\.toml)$'
