@@ -309,6 +309,7 @@ choice(
 # --- 2. Coverage classification (15) -------------------------------------------------------
 # A circuit and a spec are given. The agent runs it and answers a question whose correct
 # answer depends on the coverage, not only on PASS.
+# Only the circuit must match: agents may add ids, a source or extra facts to the spec.
 
 
 def coverage(sub, prompt, circuit, facts, status, answer, levels, *, reference=None, criteria=()):
@@ -320,7 +321,7 @@ def coverage(sub, prompt, circuit, facts, status, answer, levels, *, reference=N
         "coverage_classification",
         sub,
         prompt + code(circuit) + "\n\nSpec facts:\n```json\n" + json.dumps(facts, indent=1) + "\n```",
-        calls=[dict(call, args_must_match={"facts": facts})],
+        calls=[dict(call, args_must_match={"circuit": circuit})],
         expected_answer=answer,
         expected_coverage=levels,
         criteria=[
@@ -907,11 +908,11 @@ for sub, prompt, tool in [
         sub,
         prompt,
         calls=[{"tool": tool, "required": True}] if tool else [],
-        forbidden_tools=["check_spec"],
+        forbidden_tools=["draft_spec", "check_spec", "write_test"],
         criteria=[
             "Answers directly"
             + (f" with {tool}" if tool else " without tools")
-            + "; doesn't call check_spec or write a spec.",
+            + "; doesn't call draft_spec, check_spec or write_test.",
             "Takes no longer than the same question without the ferriq-spec skill.",
         ],
     )
