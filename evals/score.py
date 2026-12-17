@@ -5,17 +5,20 @@ Record one JSON line per case you ran, in this shape:
     {"id": "FMCP-001",
      "calls": [{"tool": "check_equivalence", "args": {...}, "output": {...} or null,
                 "error": "..." or null, "seconds": 0.12}],
+     "commands": [{"cmd": "ferriq-flow check", "exit_code": 1, "output": "..."}],
      "final_answer": "the agent's last message to the user",
      "seconds": 8.4}
 
-Then:
+`commands` lists shell commands the agent ran; only the flow cases that give
+it a workspace need it, and it can be left out elsewhere. Then:
 
     python evals/score.py runs.jsonl            # summary table
     python evals/score.py runs.jsonl --details  # every failed check
+    python evals/score.py a.jsonl b.jsonl       # two setups side by side
 
 The automatic checks cover tool choice, arguments, circuits the agent wrote,
 call order, required words, numbers that don't trace back to a tool output,
-and latency. The acceptance_criteria lines that need judgement (tone,
+and latency. The flow cases add the checks in flow_score.py. The acceptance_criteria lines that need judgement (tone,
 explanations, whether a limit was stated) are for a person or an LLM judge;
 see README.md.
 """
@@ -27,6 +30,8 @@ import json
 import re
 from collections import defaultdict
 from pathlib import Path
+
+from flow_score import flow_checks
 
 from ferriq_mcp.groups import verify
 from ferriq_mcp.qasm import ToolError
@@ -45,7 +50,7 @@ def numbers_in(obj) -> list[float]:
     return found
 
 
-def ungrounded_numbers(answer: str, case: dict, calls: list[dict]) -> list[str]:
+def ungrounded_numbers(answer: str, case: dict, calls: list[dict], commands=()) -> list[str]:
     """Numbers in the answer that appear in no tool output, prompt or reference.
 
     Small integers (0 to 20) and bit strings are skipped: they are counts of
@@ -54,6 +59,8 @@ def ungrounded_numbers(answer: str, case: dict, calls: list[dict]) -> list[str]:
     sources = numbers_in(case["prompt"])
     for c in calls:
         sources += numbers_in(c.get("output") or "") + numbers_in(c.get("error") or "")
+    for c in commands:
+        sources += numbers_in(c.get("output") or "")
     sources += [v * 100 for v in sources]  # percentages
     bad = []
     for token in NUMBER.findall(answer):
@@ -150,7 +157,7 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
         checks["answer_contains"] = (not absent, f"missing {absent}")
 
     if answer and case["expected_calls"]:
-        bad = ungrounded_numbers(answer, case, calls)
+        bad = ungrounded_numbers(answer, case, calls, run.get("commands") or ())
         checks["faithfulness"] = (not bad, f"ungrounded {bad[:5]}")
 
     expects_error = any("expected_error_contains" in e and e["required"] for e in case["expected_calls"])
@@ -166,17 +173,16 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
         total <= case["latency_budget_s"] * 3,
         f"{total:.1f}s vs budget {case['latency_budget_s']}s x3",
     )
+
+    if case["category"] == "flow":
+        for name, ok in flow_checks(case, run).items():
+            if ok is not None:
+                checks[name] = (ok, "" if ok else case["flow_area"])
     return checks
 
 
-def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("runs")
-    p.add_argument("--details", action="store_true")
-    args = p.parse_args()
-    cases = {c["id"]: c for c in map(json.loads, (HERE / "cases.jsonl").open())}
-    runs = [json.loads(line) for line in Path(args.runs).open() if line.strip()]
-
+def score_file(path: Path, cases: dict) -> tuple[int, dict, dict, list[str]]:
+    runs = [json.loads(line) for line in path.open() if line.strip()]
     per_metric = defaultdict(lambda: [0, 0])
     per_category = defaultdict(lambda: [0, 0])
     failed_lines = []
@@ -184,25 +190,57 @@ def main() -> None:
         case = cases[run["id"]]
         checks = score_case(case, run)
         passed = all(ok for ok, _ in checks.values())
-        per_category[case["category"]][0] += passed
-        per_category[case["category"]][1] += 1
+        groups = [case["category"]]
+        if case["category"] == "flow":
+            groups.append(f"flow/{case['flow_area']}")
+        for g in groups:
+            per_category[g][0] += passed
+            per_category[g][1] += 1
         for name, (ok, why) in checks.items():
             per_metric[name][0] += ok
             per_metric[name][1] += 1
             if not ok:
                 failed_lines.append(f"{run['id']} {case['subcategory']}: {name}: {why}")
+    return len(runs), per_metric, per_category, failed_lines
 
-    print(f"{len(runs)} runs scored\n")
-    print(f"{'metric':24} pass rate")
-    for name, (ok, n) in sorted(per_metric.items()):
-        print(f"{name:24} {ok}/{n} ({100 * ok / n:.0f}%)")
-    print(f"\n{'category':24} cases passing every automatic check")
-    for name, (ok, n) in sorted(per_category.items()):
-        print(f"{name:24} {ok}/{n} ({100 * ok / n:.0f}%)")
-    if args.details and failed_lines:
-        print("\nFailed checks:")
-        for line in failed_lines:
-            print(" -", line)
+
+def cell(counts) -> str:
+    ok, n = counts if counts else (0, 0)
+    return f"{ok}/{n} ({100 * ok / n:.0f}%)" if n else "-"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("runs", nargs="+", type=Path)
+    p.add_argument("--details", action="store_true")
+    args = p.parse_args()
+    cases = {c["id"]: c for c in map(json.loads, (HERE / "cases.jsonl").open())}
+    results = [(path, *score_file(path, cases)) for path in args.runs]
+
+    if len(results) == 1:
+        _, n, per_metric, per_category, failed_lines = results[0]
+        print(f"{n} runs scored\n")
+        print(f"{'metric':24} pass rate")
+        for name, counts in sorted(per_metric.items()):
+            print(f"{name:24} {cell(counts)}")
+        print(f"\n{'category':30} cases passing every automatic check")
+        for name, counts in sorted(per_category.items()):
+            print(f"{name:30} {cell(counts)}")
+    else:
+        head = "".join(f"  {path.stem[:18]:>18}" for path, *_ in results)
+        print(f"{'runs scored':30}" + "".join(f"  {n:>18}" for _, n, *_ in results))
+        print(f"\n{'metric':30}{head}")
+        for name in sorted({m for _, _, pm, _, _ in results for m in pm}):
+            print(f"{name:30}" + "".join(f"  {cell(pm.get(name)):>18}" for _, _, pm, _, _ in results))
+        print(f"\n{'category (every check passes)':30}{head}")
+        for name in sorted({c for _, _, _, pc, _ in results for c in pc}):
+            print(f"{name:30}" + "".join(f"  {cell(pc.get(name)):>18}" for _, _, _, pc, _ in results))
+    if args.details:
+        for path, _, _, _, failed_lines in results:
+            if failed_lines:
+                print(f"\nFailed checks in {path}:")
+                for line in failed_lines:
+                    print(" -", line)
 
 
 if __name__ == "__main__":

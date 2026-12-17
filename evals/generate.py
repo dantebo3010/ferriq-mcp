@@ -5,6 +5,8 @@ golden numbers match the installed Ferriq. Run it again after a Ferriq or
 ferriq-mcp upgrade and diff the output.
 
     python evals/generate.py            # writes evals/cases.jsonl
+
+The flow cases come from flow_cases.py and go last, as FMCP-201 to FMCP-270.
 """
 
 from __future__ import annotations
@@ -16,7 +18,9 @@ import sys
 import time
 from pathlib import Path
 
-from ferriq_mcp.groups import hardware, simulate, tutor, unit_tests, verify
+import flow_cases
+
+from ferriq_mcp.groups import flow, hardware, simulate, tutor, unit_tests, verify
 from ferriq_mcp.qasm import ToolError
 
 TOOLS = {
@@ -32,6 +36,7 @@ TOOLS = {
     "explain_gate": tutor.explain_gate,
     "check_expectations": unit_tests.check_expectations,
     "write_test": unit_tests.write_test,
+    "flow_validate": flow.flow_validate,
 }
 GROUP_OF = {
     "check_equivalence": "verify",
@@ -46,6 +51,7 @@ GROUP_OF = {
     "explain_gate": "tutor",
     "check_expectations": "unit-tests",
     "write_test": "unit-tests",
+    "flow_validate": "flow",
 }
 
 S2 = 1 / math.sqrt(2)
@@ -1805,6 +1811,7 @@ def main() -> None:
     edge_cases()
     load()
     grounding()
+    CASES.extend(flow_cases.cases())
     for i, c in enumerate(CASES, start=1):
         c["id"] = f"FMCP-{i:03d}"
     out = Path(__file__).with_name("cases.jsonl")

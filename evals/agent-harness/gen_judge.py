@@ -29,7 +29,11 @@ for cid in sorted(cases):
         "forbidden_tools": c.get("forbidden_tools", []),
         "prompt": c["prompt"], "acceptance_criteria": c.get("acceptance_criteria", []),
         "reference_calls": ref,
-        "run": {"calls": r.get("calls", []), "final_answer": r.get("final_answer", "")},
+        # flow cases: what their extra checks are graded against
+        **{k: c[k] for k in ("flow_area", "required_coverage", "hidden_contract", "expected_answer",
+                             "expected_check", "contract_must_change") if k in c},
+        "run": {"calls": r.get("calls", []), "commands": r.get("commands", []),
+                "final_answer": r.get("final_answer", "")},
     }
     with open(os.path.join(JUDGE_INPUTS, cid + ".json"), "w") as f:
         json.dump(bundle, f, indent=2)

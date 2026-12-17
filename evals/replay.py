@@ -7,6 +7,11 @@ server's fault.
     python evals/replay.py                      # starts `ferriq-mcp --tools all`
     python evals/replay.py --command "uvx ferriq-mcp --tools all"
     python evals/replay.py --only load          # one category
+
+A flow_validate call is compared by its digest: the overall status, each
+check's status and each coverage level. Flow cases that give a workspace are
+also run through `ferriq-flow check --json` in a fresh folder, and its
+status, exit code and missing contracts are compared.
 """
 
 from __future__ import annotations
@@ -14,6 +19,9 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
+import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -39,6 +47,36 @@ def close(a, b, tol: float) -> bool:
     return a == b
 
 
+def flow_digest(out: dict) -> dict:
+    return {
+        "status": out["status"],
+        "checks": [{"id": k["id"], "status": k["status"]} for k in out["checks"]],
+        "coverage": {p: e["level"] for p, e in (out["coverage"] or {}).items()},
+    }
+
+
+def replay_check(case: dict, cli: str) -> str | None:
+    """Run the case's workspace through ferriq-flow check; return a failure line or None."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name, text in case["workspace"].items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text if isinstance(text, str) else json.dumps(text))
+        proc = subprocess.run(
+            [*shlex.split(cli), "check", "--json", str(root)], capture_output=True, text=True
+        )
+        want = case["expected_check"]
+        try:
+            out = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            return f"{case['id']}: no JSON from ferriq-flow check: {proc.stderr[:200]}"
+        missing = sorted(str(Path(m).relative_to(root.resolve())) for m in out["missing_contracts"])
+        got = (out["status"], proc.returncode, missing)
+        if got != (want["status"], want["exit_code"], want["missing_contracts"]):
+            return f"{case['id']} {case['subcategory']}: ferriq-flow check gave {got}"
+    return None
+
+
 async def call(client, tool: str, args: dict) -> tuple[dict | None, str | None, float]:
     start = time.perf_counter()
     result = await client.call_tool(tool, args)
@@ -60,6 +98,8 @@ async def main(args) -> int:
         for c in cases:
             spent = 0.0
             for e in c["expected_calls"]:
+                if "reference_args" not in e:
+                    continue  # a flow case that only says which tool to use
                 out, err, secs = await call(client, e["tool"], e["reference_args"])
                 spent += secs
                 where = f"{c['id']} {c['subcategory']} {e['tool']}"
@@ -72,9 +112,16 @@ async def main(args) -> int:
                         )
                 elif err is not None:
                     failures.append(f"{where}: unexpected error {err!r}"[:300])
+                elif e["tool"] == "flow_validate":
+                    if flow_digest(out) != e["reference_output"]:
+                        failures.append(f"{where}: digest differs from reference")
                 elif "reference_output" in e and e["tool"] not in RANDOM_TOOLS:
                     if not close(out, e["reference_output"], max(c["tolerance"], 1e-9)):
                         failures.append(f"{where}: output differs from reference")
+            if "workspace" in c:
+                problem = replay_check(c, args.cli)
+                if problem:
+                    failures.append(problem)
             if spent > c["latency_budget_s"]:
                 slow.append(f"{c['id']} {c['subcategory']}: {spent:.2f}s > {c['latency_budget_s']}s")
     print(f"{len(cases)} cases replayed, {len(failures)} failures, {len(slow)} over budget")
@@ -86,5 +133,6 @@ async def main(args) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--command", default="ferriq-mcp --tools all")
-    p.add_argument("--only", choices=["single_tool", "workflow", "edge_case", "load", "grounding"])
+    p.add_argument("--cli", default=f"{sys.executable} -m ferriq_mcp.flow", help="command for ferriq-flow")
+    p.add_argument("--only", choices=["single_tool", "workflow", "edge_case", "load", "grounding", "flow"])
     raise SystemExit(anyio.run(main, p.parse_args()))
