@@ -1,6 +1,6 @@
-"""Contract adequacy: which kinds of contract catch which kinds of mistake.
+"""Spec adequacy: which kinds of spec catch which kinds of mistake.
 
-For each small reference circuit, six contracts are written from the reference
+For each small reference circuit, six specs are written from the reference
 itself, one per style:
 
     P     probabilities of every outcome
@@ -11,7 +11,7 @@ itself, one per style:
     U     equivalent_to the reference circuit
 
 Every single-edit mutant of the reference is then validated against each
-contract. Ground truth comes from a separate numpy simulator in this file, not
+spec. Ground truth comes from a separate numpy simulator in this file, not
 from ferriq, so the study does not grade the tool with itself. Each mutant is
 put in one class:
 
@@ -23,7 +23,7 @@ put in one class:
 Two things are measured:
 
   * detection: the share of mutants in each class that each style FAILs;
-  * coverage soundness: whenever a contract PASSes a mutant, every property its
+  * coverage soundness: whenever a spec PASSes a mutant, every property its
     report marks ESTABLISHED must really be unchanged in that mutant. Any
     violation is printed and makes the script exit 1.
 
@@ -41,7 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ferriq_mcp.flow.validate import validate
+from ferriq_mcp.spec.validate import validate
 
 HERE = Path(__file__).parent
 TOL = 1e-6
@@ -181,12 +181,12 @@ def pauli_value(state: np.ndarray, n: int, pauli: str) -> float:
     return float(np.real(np.conj(state) @ m @ state))
 
 
-# --- Contracts -------------------------------------------------------------------------------
+# --- Specs -------------------------------------------------------------------------------
 def key(i: int, n: int) -> str:
     return format(i, f"0{n}b")
 
 
-def contracts(n: int, gates: list[str]) -> dict[str, list[dict]]:
+def specs(n: int, gates: list[str]) -> dict[str, list[dict]]:
     state = unitary(n, gates)[:, 0]
     probs = np.abs(state) ** 2
     r = lambda v: round(float(v), 12)  # noqa: E731
@@ -305,12 +305,12 @@ def main() -> int:
     partial_passes = defaultdict(int)
     for name, n, gates in FAMILIES:
         ref_u = unitary(n, gates)
-        cs = contracts(n, gates)
+        cs = specs(n, gates)
         for style, facts in cs.items():
             if facts:
                 rep = validate(qasm(n, gates), facts)
                 if rep["status"] != "PASS":
-                    sys.exit(f"{name} {style}: the reference fails its own contract: {rep['summary']}")
+                    sys.exit(f"{name} {style}: the reference fails its own spec: {rep['summary']}")
         fam = {c: 0 for c in CLASSES}
         for op, mg in mutants(n, gates):
             cls, _ = classify(n, ref_u, mg)
@@ -356,7 +356,7 @@ def main() -> int:
         "soundness_violations": violations,
         "passes_where_partial_property_differed": dict(partial_passes),
         "styles_with_no_facts": {
-            name: [s for s, f in contracts(n, g).items() if not f] for name, n, g in FAMILIES
+            name: [s for s, f in specs(n, g).items() if not f] for name, n, g in FAMILIES
         },
     }
     (HERE / "results").mkdir(exist_ok=True)

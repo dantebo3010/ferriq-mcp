@@ -13,12 +13,12 @@ structured report file. Keep your chat reply to ONE short line.
 
 ## Tools
 - You may ONLY use the ferriq MCP tools (names start with `mcp__ferriq__`): check_equivalence,
-  check_state, check_expectations, expectation, explain_gate, flow_validate, inspect_circuit,
+  check_spec, check_state, draft_spec, expectation, explain_gate, inspect_circuit,
   list_devices, run_circuit, run_noisy, sample, step_through, write_test. (A setup that runs
-  without the flow group has no flow_validate.)
+  without the spec group has no draft_spec, check_spec or write_test.)
 - You MAY use `Read` (to read your task/this file) and `Write` (to write your report) ONLY.
 - If the folder `<OUT>/workspaces/<CASE_ID>/` exists, it is the user's repository. You MAY
-  read its files and run commands there with Bash (for example `ferriq-flow check`), and must
+  read its files and run commands there with Bash (for example `ferriq-spec check`), and must
   list every command in `commands`. Don't edit files in it unless the task asks you to.
 - Otherwise, do NOT use Bash or any tool that changes anything outside this session, except
   the single `Write` for your report file.

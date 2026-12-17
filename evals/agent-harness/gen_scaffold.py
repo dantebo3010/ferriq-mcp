@@ -1,6 +1,6 @@
 """Split cases.jsonl into one prompt file per case (prompt text only, no answer key).
 
-Writes $OUT/prompts/<id>.txt, and $OUT/workspaces/<id>/ for flow cases that come with a
+Writes $OUT/prompts/<id>.txt, and $OUT/workspaces/<id>/ for spec cases that come with a
 repository, then prints the batch list. Run before dispatching agents.
 """
 import json, os

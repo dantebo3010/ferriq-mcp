@@ -1,7 +1,7 @@
-- id: ferriq-flow-check
-  name: ferriq-flow check
-  description: Re-run every circuit contract and find governed circuits without one.
-  entry: ferriq-flow check
+- id: ferriq-spec-check
+  name: ferriq-spec check
+  description: Re-run every circuit spec and find governed circuits without one.
+  entry: ferriq-spec check
   language: python
   pass_filenames: false
-  files: '\.(qasm|flow\.json)$|^(pyproject\.toml|ferriq-flow\.toml)$'
+  files: '\.(qasm|spec\.json)$|^(pyproject\.toml|ferriq-spec\.toml)$'

@@ -1,10 +1,12 @@
-"""What flow_validate costs over ferriq-mcp's check_expectations.
+"""What check_spec costs over a plain pass/fail check.
 
-Both tools get the same circuit and the same facts: every contract style from
+Both get the same circuit and the same facts: every spec style from
 the mutation study, on every reference circuit, plus GHZ circuits of 8, 12 and
 16 qubits with a state fact and an equivalence fact (the 12- and 16-qubit
 equivalence runs use random product states). The difference is the price of
-the per-fact results, the coverage profile and the contract.
+the per-fact results, the coverage profile and the spec. The plain check
+(bench/plain_check.py) is the logic of check_expectations, the tool
+check_spec replaced.
 
     python bench/overhead.py            # writes bench/results/overhead.json
 """
@@ -18,12 +20,12 @@ import sys
 import time
 from pathlib import Path
 
-from ferriq_mcp.flow.validate import validate
-from ferriq_mcp.groups.unit_tests import check_expectations
+from ferriq_mcp.spec.validate import validate
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-from mutation_study import FAMILIES, contracts, qasm  # noqa: E402
+from mutation_study import FAMILIES, qasm, specs  # noqa: E402
+from plain_check import plain_check  # noqa: E402
 
 REPEATS = 15
 
@@ -37,7 +39,7 @@ def timed_pair(circuit: str, facts: list[dict]) -> tuple[float, float]:
     a, b = [], []
     for _ in range(REPEATS):
         t = time.perf_counter()
-        check_expectations(circuit, facts)
+        plain_check(circuit, facts)
         a.append(time.perf_counter() - t)
         t = time.perf_counter()
         validate(circuit, facts)
@@ -48,7 +50,7 @@ def timed_pair(circuit: str, facts: list[dict]) -> tuple[float, float]:
 def main() -> None:
     work = []
     for name, n, gates in FAMILIES:
-        for style, facts in contracts(n, gates).items():
+        for style, facts in specs(n, gates).items():
             if facts:
                 work.append((f"{name}/{style}", n, qasm(n, gates), facts))
     s = 1 / math.sqrt(2)
@@ -59,15 +61,15 @@ def main() -> None:
     rows = []
     for label, n, circuit, facts in work:
         assert validate(circuit, facts)["status"] == "PASS", label
-        assert check_expectations(circuit, facts)["all_passed"], label
+        assert plain_check(circuit, facts)["all_passed"], label
         a, b = timed_pair(circuit, facts)
         rows.append(
             {
                 "case": label,
                 "qubits": n,
                 "facts": len(facts),
-                "check_expectations_ms": round(a * 1e3, 3),
-                "flow_validate_ms": round(b * 1e3, 3),
+                "plain_check_ms": round(a * 1e3, 3),
+                "check_spec_ms": round(b * 1e3, 3),
                 "extra_ms": round((b - a) * 1e3, 3),
                 "ratio": round(b / a, 3),
             }
@@ -80,7 +82,7 @@ def main() -> None:
         "median_extra_ms": round(statistics.median(extras), 3),
         "max_extra_ms": round(max(extras), 3),
         "median_ratio": round(statistics.median(ratios), 3),
-        "max_flow_validate_ms": round(max(r["flow_validate_ms"] for r in rows), 3),
+        "max_check_spec_ms": round(max(r["check_spec_ms"] for r in rows), 3),
     }
     (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results" / "overhead.json").write_text(
@@ -90,7 +92,7 @@ def main() -> None:
     for r in rows:
         if r["qubits"] >= 8:
             print(
-                f"  {r['case']:10} check_expectations {r['check_expectations_ms']:8.2f} ms   flow_validate {r['flow_validate_ms']:8.2f} ms"
+                f"  {r['case']:10} plain check {r['plain_check_ms']:8.2f} ms   check_spec {r['check_spec_ms']:8.2f} ms"
             )
 
 

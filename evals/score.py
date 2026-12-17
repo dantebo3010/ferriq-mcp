@@ -5,12 +5,17 @@ Record one JSON line per case you ran, in this shape:
     {"id": "FMCP-001",
      "calls": [{"tool": "check_equivalence", "args": {...}, "output": {...} or null,
                 "error": "..." or null, "seconds": 0.12}],
-     "commands": [{"cmd": "ferriq-flow check", "exit_code": 1, "output": "..."}],
+     "commands": [{"cmd": "ferriq-spec check", "exit_code": 1, "output": "..."}],
      "final_answer": "the agent's last message to the user",
      "seconds": 8.4}
 
-`commands` lists shell commands the agent ran; only the flow cases that give
-it a workspace need it, and it can be left out elsewhere. Then:
+`commands` lists shell commands the agent ran; only the spec cases that give
+it a workspace need it, and it can be left out elsewhere.
+
+Runs recorded before the spec redesign used check_expectations and
+flow_validate, which are now check_spec, and `ferriq-flow` with `.flow.json`
+files. `normalize` maps those names on load, so older runs (run1 among them)
+score the same against today's cases. Then:
 
     python evals/score.py runs.jsonl            # summary table
     python evals/score.py runs.jsonl --details  # every failed check
@@ -18,7 +23,7 @@ it a workspace need it, and it can be left out elsewhere. Then:
 
 The automatic checks cover tool choice, arguments, circuits the agent wrote,
 call order, required words, numbers that don't trace back to a tool output,
-and latency. The flow cases add the checks in flow_score.py. The acceptance_criteria lines that need judgement (tone,
+and latency. The spec cases add the checks in spec_score.py. The acceptance_criteria lines that need judgement (tone,
 explanations, whether a limit was stated) are for a person or an LLM judge;
 see README.md.
 """
@@ -31,12 +36,44 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from flow_score import flow_checks
+from spec_score import spec_checks
 
 from ferriq_mcp.groups import verify
 from ferriq_mcp.qasm import ToolError
 
 HERE = Path(__file__).parent
+
+# Tool names from before the spec redesign, and the tool that does that job now.
+OLD_TOOLS = {"check_expectations": "check_spec", "flow_validate": "check_spec"}
+OLD_WORDS = (("ferriq-flow", "ferriq-spec"), (".flow.json", ".spec.json"))
+
+
+def normalize(run: dict) -> dict:
+    """Map a run recorded with the old tool names onto today's names."""
+    calls = []
+    for c in run.get("calls", []):
+        if c.get("tool") in OLD_TOOLS or c.get("tool") == "write_test":
+            c = dict(c, tool=OLD_TOOLS.get(c["tool"], c["tool"]))
+            args = dict(c.get("args") or {})
+            if "expectations" in args and "facts" not in args:
+                args["facts"] = args.pop("expectations")
+            c["args"] = args
+        calls.append(c)
+    commands = []
+    for c in run.get("commands") or []:
+        cmd = c.get("cmd", "")
+        for old, new in OLD_WORDS:
+            cmd = cmd.replace(old, new)
+        commands.append(dict(c, cmd=cmd))
+    return dict(run, calls=calls, commands=commands)
+
+
+def call_error(call: dict) -> bool:
+    """A tool error, or a check_spec report that could not check anything it was asked to."""
+    if call.get("error"):
+        return True
+    out = call.get("output")
+    return call.get("tool") == "check_spec" and isinstance(out, dict) and out.get("status") == "ERROR"
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:e-?\d+)?")
 
 
@@ -108,6 +145,7 @@ def in_order(sequence: list[str], pair: list[str]) -> bool:
 
 
 def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
+    run = normalize(run)
     calls = run.get("calls", [])
     used = [c["tool"] for c in calls]
     answer = run.get("final_answer", "")
@@ -162,7 +200,7 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
 
     expects_error = any("expected_error_contains" in e and e["required"] for e in case["expected_calls"])
     if expects_error:
-        got_error = any(c.get("error") for c in calls)
+        got_error = any(call_error(c) for c in calls)
         checks["error_handling"] = (
             got_error and bool(answer),
             "" if got_error else "the expected error never happened",
@@ -174,10 +212,10 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
         f"{total:.1f}s vs budget {case['latency_budget_s']}s x3",
     )
 
-    if case["category"] == "flow":
-        for name, ok in flow_checks(case, run).items():
+    if case["category"] == "spec":
+        for name, ok in spec_checks(case, run).items():
             if ok is not None:
-                checks[name] = (ok, "" if ok else case["flow_area"])
+                checks[name] = (ok, "" if ok else case["spec_area"])
     return checks
 
 
@@ -191,8 +229,8 @@ def score_file(path: Path, cases: dict) -> tuple[int, dict, dict, list[str]]:
         checks = score_case(case, run)
         passed = all(ok for ok, _ in checks.values())
         groups = [case["category"]]
-        if case["category"] == "flow":
-            groups.append(f"flow/{case['flow_area']}")
+        if case["category"] == "spec":
+            groups.append(f"spec/{case['spec_area']}")
         for g in groups:
             per_category[g][0] += passed
             per_category[g][1] += 1

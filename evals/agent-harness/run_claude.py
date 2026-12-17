@@ -103,8 +103,8 @@ def main():
     s = sub.add_parser("solve", help="run one agent per case")
     s.add_argument(
         "--tools",
-        default="verify,simulate,hardware,tutor,unit-tests",
-        help="ferriq-mcp tool groups (default: the 12 tools on main; 'all' adds flow)",
+        default="all",
+        help="ferriq-mcp tool groups (default: all 13 tools; for example verify,simulate,hardware,tutor leaves out the spec group)",
     )
     j = sub.add_parser("judge", help="run the judge over the agent reports")
     j.add_argument("--batch", type=int, default=10, help="cases per judge agent")

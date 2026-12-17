@@ -99,45 +99,53 @@ only two load by default.
 |---|---|---|
 | verify | `check_equivalence`, `check_state` | yes |
 | simulate | `run_circuit`, `sample`, `expectation`, `inspect_circuit` | yes |
+| spec | `draft_spec`, `check_spec`, `write_test` | no |
 | hardware | `list_devices`, `run_noisy` | no |
 | tutor | `step_through`, `explain_gate` | no |
-| unit-tests | `check_expectations`, `write_test` | no |
-| flow | `flow_validate` | no |
 
 Choose groups with `--tools` or the `FERRIQ_MCP_TOOLS` variable:
 
 ```bash
-claude mcp add ferriq -- uvx ferriq-mcp --tools verify,simulate,unit-tests
+claude mcp add ferriq -- uvx ferriq-mcp --tools verify,simulate,spec
 ```
 
 `--tools all` loads all 13 tools.
 
-## Circuit contracts
+## Circuit specs
 
-The flow group adds `flow_validate`. It checks a circuit against a list of
-facts (a target state, an outcome distribution, outcomes that must never
-appear, an expectation value, or equivalence to another circuit) and reports
-each fact as PASS, FAIL, ERROR or SKIPPED. It also reports coverage: which of
-five properties the passing facts establish (outcome distribution, selected
-observables, relative phase, target state, unitary equivalence), so an
-assistant can tell what it has proven from what it hasn't.
+The spec group is for checking that a circuit does what was asked. A spec
+is a short list of facts about a circuit: a target state, an outcome
+distribution, outcomes that must never appear, an expectation value, or
+equivalence to another circuit.
 
-The report includes a contract that can be saved as `<name>.flow.json` next
-to the circuit. Installing ferriq-mcp also installs the `ferriq-flow`
-command, which re-runs every contract in a repository and fails on a FAIL,
-an ERROR, or a governed circuit with no contract:
+- `draft_spec` simulates a circuit and proposes facts for a request. The
+  facts describe what the circuit does, so each is marked `"source":
+  "observed"` until the assistant has compared it with the request.
+- `check_spec` checks a circuit against facts and reports each one as PASS,
+  FAIL, ERROR or SKIPPED. It also reports coverage: which of five properties
+  the passing facts establish (outcome distribution, selected observables,
+  relative phase, target state, unitary equivalence), so an assistant can
+  tell what it has shown from what it hasn't. Facts still marked observed
+  are called out in the summary.
+- `write_test` turns the same facts into a pytest file for a project's own
+  test suite.
+
+The report includes a spec that can be saved as `<name>.spec.json` next
+to the circuit. Installing ferriq-mcp also installs the `ferriq-spec`
+command, which re-runs every spec in a repository and fails on a FAIL,
+an ERROR, or a governed circuit with no spec:
 
 ```bash
-ferriq-flow check
+ferriq-spec check
 ```
 
 It works in CI, as a pre-commit hook and as an opt-in pytest plugin; see
-[docs/flow-ci.md](docs/flow-ci.md). The file format is in
-[docs/flow-contract-format.md](docs/flow-contract-format.md), and the
+[docs/spec-ci.md](docs/spec-ci.md). The file format is in
+[docs/spec-format.md](docs/spec-format.md), and the
 measurements behind the coverage levels (a mutation study over 1,357 mutant
 circuits with no coverage claim found false) are in
-[docs/flow-measurements.md](docs/flow-measurements.md). CI only re-runs the
-contracts that are there: a change that weakens or deletes a contract still
+[docs/spec-measurements.md](docs/spec-measurements.md). CI only re-runs the
+specs that are there: a change that weakens or deletes a spec still
 needs a reviewer.
 
 ## Skills
@@ -155,9 +163,9 @@ Other agents that read `SKILL.md` files can use the same folders.
 
 ## Evaluation
 
-The repo uses an offline evaluation: a synthetic dataset of 270 cases covering
+The repo uses an offline evaluation: a synthetic dataset of 280 cases covering
 quantum workflows, verification, edge cases, load tests, grounding and circuit
-contracts. The
+specs. The
 dataset is public on [Hugging Face](https://huggingface.co/datasets/bhargavcn/ferriq-mcp-evals),
 and the harness, scripts and instructions ship with this repository.
 
@@ -167,12 +175,12 @@ decides what to call, and writes its answer.
 
 | Tasks | Count | What they cover |
 | --- | --- | --- |
-| Single tool | 72 | All twelve tools, one at a time |
+| Single tool | 72 | Twelve tools, one at a time (`draft_spec` is covered in the spec cases) |
 | Workflow | 40 | Multi-step chains of calls |
 | Edge case | 40 | Broken or unusual input |
 | Load | 24 | Large circuits, many shots, long batches |
 | Grounding | 24 | Prompts written to tempt an assistant into overclaiming |
-| Flow | 70 | Writing and checking circuit contracts with `flow_validate` |
+| Spec | 80 | Drafting, writing and checking circuit specs with `draft_spec` and `check_spec` |
 
 Two graders score each answer.
 
@@ -183,8 +191,8 @@ Two graders score each answer.
 
 ### Latest run
 
-This run covers the first 200 cases, before the flow group existed. The 70
-flow cases have no recorded agent run yet.
+This run covers the first 200 cases, before the spec group existed. The 80
+spec cases have no recorded agent run yet.
 
 | Measure | Grader | Result |
 | --- | --- | --- |

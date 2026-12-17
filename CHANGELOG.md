@@ -4,23 +4,40 @@
 
 ### Added
 
-- A `flow` tool group with `flow_validate`: checks a circuit against a list
-  of facts, reports each as PASS, FAIL, ERROR or SKIPPED, says which of five
-  properties the passing facts establish, and returns a contract that can be
-  saved as `<name>.flow.json`. Not loaded by default; use `--tools flow,...`
-  or `--tools all`.
-- The `ferriq-flow` command (`validate`, `check`) to re-run contracts in CI,
-  a pre-commit hook, an opt-in pytest plugin (`pytest --ferriq-flow`), and
-  `ferriq_mcp.flow.testing.assert_contract`.
-- The contract JSON Schema, example contracts, a `ferriq-flow` skill, docs,
-  and the mutation-study and overhead scripts in `bench/`.
-- 70 eval cases for the flow group (FMCP-201 to FMCP-270), their checks in
-  the scorer, `ferriq-flow check` replay, and a scorer self-test.
+- A `spec` tool group, not loaded by default (`--tools spec,...` or
+  `--tools all`):
+  - `draft_spec` simulates a circuit and proposes facts for a request,
+    each marked `"source": "observed"` until it is compared with the request.
+  - `check_spec` checks a circuit against a list of facts, reports each as
+    PASS, FAIL, ERROR or SKIPPED, says which of five properties the passing
+    facts establish, flags facts still marked observed, and returns a spec
+    that can be saved as `<name>.spec.json`.
+  - `write_test` moves here from the unit-tests group and takes the same
+    `facts` list.
+- The `ferriq-spec` command (`validate`, `check`) to re-run specs in CI,
+  a pre-commit hook, an opt-in pytest plugin (`pytest --ferriq-spec`), and
+  `ferriq_mcp.spec.testing.assert_spec`.
+- The spec JSON Schema (`spec-v1`), example specs, a `ferriq-spec` skill,
+  docs, and the mutation-study and overhead scripts in `bench/`.
+- 80 eval cases for the spec group (FMCP-201 to FMCP-280), 10 of them for
+  `draft_spec`, their checks in
+  the scorer, `ferriq-spec check` replay, and a scorer self-test.
 
 ### Changed
 
-- `grounding/no_tool_needed` also forbids `flow_validate`.
+- The unit-tests group is now the spec group. `--tools unit-tests` stops
+  with a message that names the new group.
+- `write_test` takes `facts` instead of `expectations`.
+- The eval cases that used `check_expectations` now use `check_spec`, with
+  the same prompts. `score.py` maps the old tool names in recorded runs, so
+  earlier runs still score.
+- `grounding/no_tool_needed` also forbids `check_spec`.
 - `score.py` takes several runs files and prints them side by side.
+
+### Removed
+
+- `check_expectations`. `check_spec` takes the same facts and reports more.
+- The `ferriq-unit-tests` skill; the `ferriq-spec` skill covers its steps.
 
 ## [0.1.0] - 2026-12-16
 

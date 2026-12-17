@@ -49,7 +49,7 @@ python aggregate_judge.py
 ```
 
 `--tools` takes the same groups as `ferriq-mcp --tools`; the default is the 12 tools on
-main, and `all` adds the flow group. `--jobs` sets how many agents run at once (default 4).
+main, and `all` adds the spec group. `--jobs` sets how many agents run at once (default 4).
 Each agent's output is kept in `$FERRIQ_EVAL_OUT/logs/`.
 
 ## Recording a run

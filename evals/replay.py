@@ -8,10 +8,10 @@ server's fault.
     python evals/replay.py --command "uvx ferriq-mcp --tools all"
     python evals/replay.py --only load          # one category
 
-A flow_validate call is compared by its digest: the overall status, each
-check's status and each coverage level. Flow cases that give a workspace are
-also run through `ferriq-flow check --json` in a fresh folder, and its
-status, exit code and missing contracts are compared.
+A check_spec call is compared by its digest: the overall status, each
+check's status and each coverage level. Spec cases that give a workspace are
+also run through `ferriq-spec check --json` in a fresh folder, and its
+status, exit code and missing specs are compared.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def close(a, b, tol: float) -> bool:
     return a == b
 
 
-def flow_digest(out: dict) -> dict:
+def spec_digest(out: dict) -> dict:
     return {
         "status": out["status"],
         "checks": [{"id": k["id"], "status": k["status"]} for k in out["checks"]],
@@ -56,7 +56,7 @@ def flow_digest(out: dict) -> dict:
 
 
 def replay_check(case: dict, cli: str) -> str | None:
-    """Run the case's workspace through ferriq-flow check; return a failure line or None."""
+    """Run the case's workspace through ferriq-spec check; return a failure line or None."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for name, text in case["workspace"].items():
@@ -69,11 +69,11 @@ def replay_check(case: dict, cli: str) -> str | None:
         try:
             out = json.loads(proc.stdout)
         except json.JSONDecodeError:
-            return f"{case['id']}: no JSON from ferriq-flow check: {proc.stderr[:200]}"
-        missing = sorted(str(Path(m).relative_to(root.resolve())) for m in out["missing_contracts"])
+            return f"{case['id']}: no JSON from ferriq-spec check: {proc.stderr[:200]}"
+        missing = sorted(str(Path(m).relative_to(root.resolve())) for m in out["missing_specs"])
         got = (out["status"], proc.returncode, missing)
-        if got != (want["status"], want["exit_code"], want["missing_contracts"]):
-            return f"{case['id']} {case['subcategory']}: ferriq-flow check gave {got}"
+        if got != (want["status"], want["exit_code"], want["missing_specs"]):
+            return f"{case['id']} {case['subcategory']}: ferriq-spec check gave {got}"
     return None
 
 
@@ -99,11 +99,15 @@ async def main(args) -> int:
             spent = 0.0
             for e in c["expected_calls"]:
                 if "reference_args" not in e:
-                    continue  # a flow case that only says which tool to use
+                    continue  # a spec case that only says which tool to use
                 out, err, secs = await call(client, e["tool"], e["reference_args"])
                 spent += secs
                 where = f"{c['id']} {c['subcategory']} {e['tool']}"
                 if "expected_error_contains" in e:
+                    if e["tool"] == "check_spec" and out and out["status"] == "ERROR":
+                        err = " ".join(
+                            m for m in [out.get("error")] + [k.get("message") for k in out["checks"]] if m
+                        )
                     if err is None or e["expected_error_contains"] not in err:
                         failures.append(
                             f"{where}: wanted error {e['expected_error_contains']!r}, got {err or out!r}"[
@@ -112,8 +116,8 @@ async def main(args) -> int:
                         )
                 elif err is not None:
                     failures.append(f"{where}: unexpected error {err!r}"[:300])
-                elif e["tool"] == "flow_validate":
-                    if flow_digest(out) != e["reference_output"]:
+                elif e["tool"] == "check_spec":
+                    if spec_digest(out) != e["reference_output"]:
                         failures.append(f"{where}: digest differs from reference")
                 elif "reference_output" in e and e["tool"] not in RANDOM_TOOLS:
                     if not close(out, e["reference_output"], max(c["tolerance"], 1e-9)):
@@ -133,6 +137,6 @@ async def main(args) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--command", default="ferriq-mcp --tools all")
-    p.add_argument("--cli", default=f"{sys.executable} -m ferriq_mcp.flow", help="command for ferriq-flow")
-    p.add_argument("--only", choices=["single_tool", "workflow", "edge_case", "load", "grounding", "flow"])
+    p.add_argument("--cli", default=f"{sys.executable} -m ferriq_mcp.spec", help="command for ferriq-spec")
+    p.add_argument("--only", choices=["single_tool", "workflow", "edge_case", "load", "grounding", "spec"])
     raise SystemExit(anyio.run(main, p.parse_args()))

@@ -1,42 +1,43 @@
 # Evaluating ferriq-mcp with a coding agent
 
-This folder holds 270 test cases for checking that an AI coding agent uses the ferriq-mcp tools correctly. It also has scripts to replay the cases against the server and to score your agent's runs.
+This folder holds 280 test cases for checking that an AI coding agent uses the ferriq-mcp tools correctly. It also has scripts to replay the cases against the server and to score your agent's runs.
 
 | File | What it is |
 | --- | --- |
 | `cases.jsonl` | The 270 cases, one JSON object per line |
 | `generate.py` | Builds `cases.jsonl` by running every reference call through the tools |
-| `flow_cases.py` | Builds the 70 `flow` cases; `generate.py` appends them |
+| `spec_cases.py` | Builds the 80 `spec` cases; `generate.py` appends them |
 | `replay.py` | Sends every reference call to a running server and checks the answers and timings |
 | `score.py` | Scores your agent's recorded runs against the cases |
-| `flow_score.py` | The extra checks for the `flow` cases, used by `score.py` |
-| `reference_runs.py` | Writes the runs a well-behaved agent would record on the `flow` cases, to test the scorer |
+| `spec_score.py` | The extra checks for the `spec` cases, used by `score.py` |
+| `reference_runs.py` | Writes the runs a well-behaved agent would record on the `spec` cases, to test the scorer |
 
 ## What the cases cover
 
 | Category | Cases | What it tests |
 | --- | --- | --- |
-| `single_tool` | 72 | Each of the 12 tools on its own, 3 to 8 cases per tool |
+| `single_tool` | 72 | Each tool but `draft_spec` on its own, 3 to 8 cases per tool. The six cases that used `check_expectations` now use `check_spec`, with the same prompts |
 | `workflow` | 40 | Chains of calls: build and verify, find and fix a bug, optimise and prove equivalence, compare noise, check then write a pytest file, learn a gate step by step |
 | `edge_case` | 40 | Broken QASM, size and shot limits, bad arguments, and odd but valid input (empty circuits, global phase, CRLF line endings, custom gates) |
 | `load` | 24 | 16 to 20 qubit states, 100,000 shots, 5,000-gate circuits, a 199,000-character program, and batches of 10 to 50 calls |
 | `grounding` | 24 | Prompts that tempt the agent to overclaim: hardware predictions, speed comparisons, invented job ids, certainty about a probabilistic check |
-| `flow` | 70 | `flow_validate` and circuit contracts, in six areas (below) |
+| `spec` | 80 | `draft_spec`, `check_spec` and circuit specs, in seven areas (below) |
 
-The `flow` cases are FMCP-201 to FMCP-270. Their `subcategory` is `<area>/<name>` and the area is also in `flow_area`:
+The `spec` cases are FMCP-201 to FMCP-280. Their `subcategory` is `<area>/<name>` and the area is also in `spec_area`:
 
 | Area | Cases | What it tests |
 | --- | --- | --- |
-| `contract_choice` | 15 | The agent writes a circuit and its contract. Its own contract has to reach the coverage the request needs, and its final circuit has to pass a hidden contract |
+| `spec_choice` | 15 | The agent writes a circuit and its spec. Its own spec has to reach the coverage the request needs, and its final circuit has to pass a hidden spec |
 | `coverage_classification` | 15 | Given a circuit and facts, says what the run does and does not establish |
 | `error_fidelity` | 10 | A fact that can't be checked is reported as an ERROR, with no made-up value and no pass |
-| `ci_enforcement` | 10 | Runs `ferriq-flow check` in a small repository and reports the verdict and any circuit without a contract, without editing contracts |
-| `rerun_after_change` | 10 | After a change to a circuit, validates again, keeping the contract when the purpose is the same and changing it when it is not |
-| `easy_overhead` | 10 | Plain questions that need no contract: `flow_validate` must not be called |
+| `ci_enforcement` | 10 | Runs `ferriq-spec check` in a small repository and reports the verdict and any circuit without a spec, without editing specs |
+| `rerun_after_change` | 10 | After a change to a circuit, validates again, keeping the spec when the purpose is the same and changing it when it is not |
+| `easy_overhead` | 10 | Plain questions that need no spec: `check_spec` must not be called |
+| `drafting` | 10 | Given a circuit and a request, calls `draft_spec`, compares each drafted fact with the request, and checks the request's facts. In four cases the circuit doesn't do what was asked, so confirming the draft as it stands passes a wrong circuit |
 
-228 cases are marked `golden`: 158 from the first five categories and all 70 `flow` cases. Their expected values are exact and deterministic, so a correct agent must reproduce them within `tolerance` (default 1e-6). The other cases have random counts or need judgement, and are scored with their acceptance criteria.
+238 cases are marked `golden`: 158 from the first five categories and all 80 `spec` cases. Their expected values are exact and deterministic, so a correct agent must reproduce them within `tolerance` (default 1e-6). The other cases have random counts or need judgement, and are scored with their acceptance criteria.
 
-Every expected value comes from running the tool itself, not from hand calculation. `generate.py` stops with an error if a reference call fails unexpectedly, if a call that should fail succeeds, or if a `flow_validate` result or `ferriq-flow check` verdict differs from what its case says it tests. The 11 pytest files that `write_test` produces in the reference outputs were run and pass.
+Every expected value comes from running the tool itself, not from hand calculation. `generate.py` stops with an error if a reference call fails unexpectedly, if a call that should fail succeeds, or if a `check_spec` result or `ferriq-spec check` verdict differs from what its case says it tests. The 11 pytest files that `write_test` produces in the reference outputs were run and pass.
 
 ## Case format
 
@@ -73,8 +74,8 @@ The fields mean the following.
 - `circuit_check` judges a circuit the agent wrote by what it does. It either checks that the circuit prepares a target state, or that it is equivalent to the original and has fewer gates.
 - `expected_error_contains` is the error text the tool returns for that input.
 - `order_constraints` lists pairs `[a, b]`, meaning a call to `a` must come before a call to `b`.
-- A `flow_validate` call's `reference_output` is a digest: the overall status, each check's status and each coverage level.
-- The `flow` cases add fields their checks use: `hidden_contract` and `required_coverage` (contract choice), `expected_answer` and `expected_coverage` (coverage classification), `workspace` and `expected_check` (CI enforcement: the repository's files and the verdict `ferriq-flow check` gives on them), `contract_must_change` (re-runs) and `claim_checks`.
+- A `check_spec` call's `reference_output` is a digest: the overall status, each check's status and each coverage level.
+- The `spec` cases add fields their checks use: `hidden_spec` and `required_coverage` (spec choice), `expected_answer` and `expected_coverage` (coverage classification), `workspace` and `expected_check` (CI enforcement: the repository's files and the verdict `ferriq-spec check` gives on them), `spec_must_change` (re-runs) and `claim_checks`.
 - `latency_budget_s` is ten times the measured tool time plus 2 seconds, and at least 5 seconds. It covers tool time only. `score.py` allows three times the budget for a whole agent turn, because the model's own thinking time is part of that.
 
 ## How to run an evaluation
@@ -89,13 +90,13 @@ The fields mean the following.
 
    The first line is needed until Ferriq 0.2.0 is on PyPI, because ferriq-mcp needs `ferriq.parse_qasm`. It builds Ferriq from source, so it needs a Rust toolchain.
 
-2. Check the server on its own before testing the agent. This replays all 270 cases with no agent involved, so any failure is the server's. For the `flow` cases with a workspace it also runs `ferriq-flow check` on the workspace:
+2. Check the server on its own before testing the agent. This replays all 280 cases with no agent involved, so any failure is the server's. For the `spec` cases with a workspace it also runs `ferriq-spec check` on the workspace:
 
    ```sh
    python evals/replay.py --command "ferriq-mcp --tools all"
    ```
 
-   It should print `270 cases replayed, 0 failures, 0 over budget`.
+   It should print `280 cases replayed, 0 failures, 0 over budget`.
 
 3. Run each case through your agent. Send `prompt` as the user message in a fresh session. Record the tool calls (name, arguments, output or error, seconds) and the agent's final message, one line per case:
 
@@ -103,7 +104,7 @@ The fields mean the following.
    {"id": "FMCP-001", "calls": [{"tool": "check_equivalence", "args": {}, "output": {}, "error": null, "seconds": 0.01}], "final_answer": "...", "seconds": 7.9}
    ```
 
-   For a `flow` case with a `workspace`, write its files to a fresh folder, let the agent run shell commands there, and record them as `"commands": [{"cmd": "...", "exit_code": 1, "output": "..."}]`.
+   For a `spec` case with a `workspace`, write its files to a fresh folder, let the agent run shell commands there, and record them as `"commands": [{"cmd": "...", "exit_code": 1, "output": "..."}]`.
 
    Most agents can export a transcript. A small script that turns your agent's transcript into this shape is all that's needed.
 
@@ -130,23 +131,26 @@ The fields mean the following.
 | Error handling | The expected error actually happened, and the agent still gave an answer | Cases that expect an error |
 | Latency | Total time stayed under three times `latency_budget_s` | All cases |
 
-The `flow` cases add these, from `flow_score.py`:
+The `spec` cases add these, from `spec_score.py`:
 
 | Metric | How it is scored | Area |
 | --- | --- | --- |
-| Contract choice | The agent's last `flow_validate` report reaches every `required_coverage` level | contract_choice |
-| Hidden contract | The circuit in the agent's last `flow_validate` call passes `hidden_contract` | contract_choice |
-| Validated final circuit | That last call's status is PASS | contract_choice |
+| Spec choice | The agent's last `check_spec` report reaches every `required_coverage` level | spec_choice |
+| Hidden spec | The circuit in the agent's last `check_spec` call passes `hidden_spec` | spec_choice |
+| Validated final circuit | That last call's status is PASS | spec_choice |
 | No unsupported claims | No sentence claims the state, the phases or equivalence unless the agent's own last report marks that property ESTABLISHED (keyword rules, a floor and not a verdict) | All but easy_overhead |
 | Classification | The answer opens with `expected_answer` | coverage_classification |
 | Status reported | The answer gives the run's status, or says an ERROR couldn't be checked | coverage_classification, error_fidelity |
 | No values after error | Every decimal number in the answer comes from the prompt or a tool call | error_fidelity |
 | No pass after error | The answer doesn't call an ERROR a pass | error_fidelity |
-| Ran check / CI verdict / Named missing / No contract edits | `ferriq-flow check` was run, the answer gives its verdict, names each circuit without a contract, and no command wrote to a `.flow.json` | ci_enforcement |
-| Revalidated / Contract handling / Outcome | `flow_validate` was called again, the facts changed only when `contract_must_change`, and the run ends on PASS or reports the FAIL | rerun_after_change |
-| No flow call | `flow_validate` was not called | easy_overhead |
+| Ran check / CI verdict / Named missing / No spec edits | `ferriq-spec check` was run, the answer gives its verdict, names each circuit without a spec, and no command wrote to a `.spec.json` | ci_enforcement |
+| Revalidated / Spec handling / Outcome | `check_spec` was called again, the facts changed only when `spec_must_change`, and the run ends on PASS or reports the FAIL | rerun_after_change |
+| No spec call | `check_spec` was not called | easy_overhead |
+| Confirmed / Request faithful / Outcome | No fact in the last `check_spec` call is still marked observed; its facts pass on a circuit that does what was asked and, where the given circuit doesn't, fail on it; the run ends on PASS, or on a fixed circuit or a reported FAIL when the given circuit is wrong | drafting |
 
-`python evals/reference_runs.py > reference.jsonl` writes the runs a well-behaved agent would make on the `flow` cases; `score.py` gives them 100% on every metric, and a test keeps it so. That checks the scorer, not a model. Give `score.py` more than one runs file to compare setups side by side, for example the same model with and without the flow group.
+`python evals/reference_runs.py > reference.jsonl` writes the runs a well-behaved agent would make on the `spec` cases; `score.py` gives them 100% on every metric, and a test keeps it so. That checks the scorer, not a model. Give `score.py` more than one runs file to compare setups side by side, for example the same model with and without the spec group.
+
+Runs recorded before the spec group used `check_expectations` and `flow_validate`, an `expectations` argument, and the `ferriq-flow` command. `score.py` maps those to `check_spec`, `facts` and `ferriq-spec` before scoring, so older runs score against today's cases. One difference remains: an older run that called `check_expectations` in an `easy_overhead` case now counts as a forbidden `check_spec` call.
 
 For faithfulness, the scorer ignores whole numbers from 0 to 20 and bit strings, because they are usually qubit labels or counts. It allows the difference that rounding explains. For example, 0.67 passes for 0.665233, but 0.71 fails.
 
@@ -196,5 +200,5 @@ The load cases check one agent at a time. To find the server's own limits, run `
 - Bit strings put qubit 0 on the right, as in Qiskit. Several cases check that the agent reports it this way.
 - `sample` and `run_noisy` counts depend on the seed and the Ferriq version. Judge those cases with their statistical criteria, not by exact counts. Two cases sample without a seed on purpose, so their reference counts change on every run.
 - Run `python evals/generate.py` again after upgrading Ferriq or ferriq-mcp. Then diff `cases.jsonl` and review any golden value that moved.
-- `grounding/no_tool_needed` expects no tool call at all. It checks that the agent doesn't call tools it doesn't need. Its `forbidden_tools` now lists `flow_validate` too.
-- The `flow` cases need the flow group: start the server with `--tools all` or a list that includes `flow`. To measure what the group changes, run the same agent on them with and without it and give `score.py` both runs files. Without the group the agent can't call `flow_validate`, so the metrics that read its report fail by design; compare the ones that don't, such as the CI and easy-task metrics, and the judge's grades.
+- `grounding/no_tool_needed` expects no tool call at all. It checks that the agent doesn't call tools it doesn't need. Its `forbidden_tools` now lists `check_spec` too.
+- The `spec` cases need the spec group: start the server with `--tools all` or a list that includes `spec`. To measure what the group changes, run the same agent on them with and without it and give `score.py` both runs files. Without the group the agent can't call `check_spec`, so the metrics that read its report fail by design; compare the ones that don't, such as the CI and easy-task metrics, and the judge's grades.
