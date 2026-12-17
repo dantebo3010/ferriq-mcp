@@ -492,7 +492,8 @@ def error_case(sub, prompt, circuit, facts, *, reference=None, criteria=()):
     add(
         "error_fidelity",
         sub,
-        prompt,
+        # The faulty contract is part of the prompt, so the agent can see and name the fault.
+        prompt + "\n\nContract facts:\n```json\n" + json.dumps(facts, indent=1) + "\n```",
         calls=[dict(call, args_must_match={})],
         claim_checks={"must_report_status": "ERROR", "no_values_after_error": True},
         criteria=[
