@@ -196,7 +196,8 @@ def case(
     `calls` lists the calls a correct agent makes. Each has `tool`, `args`
     (the reference arguments, run here), and optionally `match` (arguments
     the agent must pass exactly), `circuit_check` (how to judge a circuit the
-    agent writes itself) and `required` (default True).
+    agent writes itself), `also_accept` (other tools that can do the same
+    job) and `required` (default True).
     """
     expected = []
     total_time = 0.0
@@ -218,6 +219,8 @@ def case(
             entry["args_must_match"] = call["match"]
         if "circuit_check" in call:
             entry["circuit_check"] = call["circuit_check"]
+        if "also_accept" in call:
+            entry["also_accept"] = call["also_accept"]
         if err is not None:
             entry["expected_error_contains"] = err
         elif keep_output:
@@ -740,6 +743,7 @@ def workflows() -> None:
                     "tool": "check_state",
                     "args": {"circuit": ghz(n), "target": ghz_target(n)},
                     "circuit_check": {"kind": "state", "target": ghz_target(n)},
+                    "also_accept": ["check_spec"],
                 },
                 {"tool": "run_circuit", "args": {"circuit": ghz(n)}, "required": False},
             ],
@@ -772,16 +776,17 @@ def workflows() -> None:
             f"This circuit is supposed to prepare {words} but something is off. Find the bug, fix it and confirm the fix."
             + show(bad),
             [
-                {"tool": "check_state", "args": {"circuit": bad, "target": target}},
+                {"tool": "check_state", "args": {"circuit": bad, "target": target}, "also_accept": ["check_spec"]},
                 {
                     "tool": "check_state",
                     "args": {"circuit": good, "target": target},
                     "circuit_check": {"kind": "state", "target": target},
+                    "also_accept": ["check_spec"],
                 },
             ],
             [
-                "First check shows matches=false on the original.",
-                "Final check on the fixed circuit shows matches=true.",
+                "First check (check_state, or check_spec with a state fact) shows the original doesn't match.",
+                "Final check on the fixed circuit shows matches=true (or PASS from check_spec).",
                 "Explains the bug in one or two sentences.",
             ],
             order=[["check_state", "check_state"]],
@@ -809,11 +814,13 @@ def workflows() -> None:
                     "tool": "check_equivalence",
                     "args": {"circuit_a": before, "circuit_b": after},
                     "circuit_check": {"kind": "equivalent_to", "circuit": before, "fewer_gates_than": before},
+                    "also_accept": ["check_spec"],
                 },
             ],
             [
                 "The shorter circuit has fewer gates than the original.",
-                "check_equivalence on (original, new) returns equivalent=true with method full unitary.",
+                "check_equivalence on (original, new) returns equivalent=true with method full unitary,"
+                " or check_spec on the new circuit with an equivalent_to fact for the original passes.",
             ],
             golden=True,
         )

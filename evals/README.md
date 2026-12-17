@@ -72,6 +72,7 @@ The fields mean the following.
 
 - `reference_args` are the arguments a correct agent would send. Agents write their own circuits, so circuit text won't match. Only the keys in `args_must_match` have to be exact.
 - `circuit_check` judges a circuit the agent wrote by what it does. It either checks that the circuit prepares a target state, or that it is equivalent to the original and has fewer gates.
+- `also_accept` lists other tools that can do the same job as an expected call. The build, fix and optimise workflows (FMCP-073 to 090) accept `check_spec` in place of `check_state` or `check_equivalence`, because the spec instructions tell an agent to check a circuit it writes that way. A call to an accepted tool counts for tool choice, call order and `circuit_check`.
 - `expected_error_contains` is the error text the tool returns for that input.
 - `order_constraints` lists pairs `[a, b]`, meaning a call to `a` must come before a call to `b`.
 - A `check_spec` call's `reference_output` is a digest: the overall status, each check's status and each coverage level.
@@ -150,7 +151,7 @@ The `spec` cases add these, from `spec_score.py`:
 
 `python evals/reference_runs.py > reference.jsonl` writes the runs a well-behaved agent would make on the `spec` cases; `score.py` gives them 100% on every metric, and a test keeps it so. That checks the scorer, not a model. Give `score.py` more than one runs file to compare setups side by side, for example the same model with and without the spec group.
 
-Runs recorded before the spec group used `check_expectations` and `flow_validate`, an `expectations` argument, and the `ferriq-flow` command. `score.py` maps those to `check_spec`, `facts` and `ferriq-spec` before scoring, so older runs score against today's cases. One difference remains: an older run that called `check_expectations` in an `easy_overhead` case now counts as a forbidden `check_spec` call.
+Runs recorded before the spec group used `check_expectations` and `flow_validate`, an `expectations` argument, and the `ferriq-flow` command. `score.py` maps those to `check_spec`, `facts` and `ferriq-spec` before scoring, so older runs score against today's cases. In the spec cases only `flow_validate` maps to `check_spec`. `check_expectations` there was the plainer tool that a run without the group used, so it stays as it is and doesn't count as a spec check. The A/B run without the group scores 9/70, as it did when it was recorded.
 
 For faithfulness, the scorer ignores whole numbers from 0 to 20 and bit strings, because they are usually qubit labels or counts. It allows the difference that rounding explains. For example, 0.67 passes for 0.665233, but 0.71 fails.
 

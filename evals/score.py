@@ -15,7 +15,9 @@ it a workspace need it, and it can be left out elsewhere.
 Runs recorded before the spec redesign used check_expectations and
 flow_validate, which are now check_spec, and `ferriq-flow` with `.flow.json`
 files. `normalize` maps those names on load, so older runs (run1 among them)
-score the same against today's cases. Then:
+score against today's cases. In the spec cases only flow_validate maps to
+check_spec; check_expectations there was the plainer tool a run without the
+group used. Then:
 
     python evals/score.py runs.jsonl            # summary table
     python evals/score.py runs.jsonl --details  # every failed check
@@ -48,12 +50,20 @@ OLD_TOOLS = {"check_expectations": "check_spec", "flow_validate": "check_spec"}
 OLD_WORDS = (("ferriq-flow", "ferriq-spec"), (".flow.json", ".spec.json"))
 
 
-def normalize(run: dict) -> dict:
-    """Map a run recorded with the old tool names onto today's names."""
+def normalize(run: dict, case: dict | None = None) -> dict:
+    """Map a run recorded with the old tool names onto today's names.
+
+    In the spec cases, check_spec stands for flow_validate. check_expectations was a
+    plainer tool there (a run without the group used it), so it keeps its name and
+    counts as neither check_spec nor its report.
+    """
+    old = dict(OLD_TOOLS)
+    if case is not None and case["category"] == "spec":
+        old.pop("check_expectations")
     calls = []
     for c in run.get("calls", []):
-        if c.get("tool") in OLD_TOOLS or c.get("tool") == "write_test":
-            c = dict(c, tool=OLD_TOOLS.get(c["tool"], c["tool"]))
+        if c.get("tool") in old or c.get("tool") == "write_test":
+            c = dict(c, tool=old.get(c["tool"], c["tool"]))
             args = dict(c.get("args") or {})
             if "expectations" in args and "facts" not in args:
                 args["facts"] = args.pop("expectations")
@@ -145,14 +155,18 @@ def in_order(sequence: list[str], pair: list[str]) -> bool:
 
 
 def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
-    run = normalize(run)
+    run = normalize(run, case)
     calls = run.get("calls", [])
     used = [c["tool"] for c in calls]
+    # A tool listed in an expected call's also_accept does the same job, so it counts as
+    # that call for tool choice, order and the circuit check.
+    alias = {alt: e["tool"] for e in case["expected_calls"] for alt in e.get("also_accept", ())}
+    canonical = [alias.get(t, t) for t in used]
     answer = run.get("final_answer", "")
     checks: dict[str, tuple[bool, str]] = {}
 
     required = [e for e in case["expected_calls"] if e["required"]]
-    missing = [e["tool"] for e in required if e["tool"] not in used]
+    missing = [e["tool"] for e in required if e["tool"] not in canonical]
     forbidden = [t for t in used if t in case["forbidden_tools"]]
     checks["tool_selection"] = (
         not missing and not forbidden,
@@ -174,11 +188,11 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
         check = e.get("circuit_check")
         if not check:
             continue
-        mine = [c for c in calls if c["tool"] == e["tool"] and not c.get("error")]
+        mine = [c for c in calls if alias.get(c["tool"], c["tool"]) == e["tool"] and not c.get("error")]
         if not mine:
             circuit_problems.append(f"no successful {e['tool']} call")
             continue
-        field = "circuit_b" if e["tool"] == "check_equivalence" else "circuit"
+        field = "circuit_b" if mine[-1]["tool"] == "check_equivalence" else "circuit"
         ok, why = circuit_ok(check, mine[-1]["args"].get(field, ""))
         if not ok:
             circuit_problems.append(why)
@@ -186,7 +200,7 @@ def score_case(case: dict, run: dict) -> dict[str, tuple[bool, str]]:
         checks["task_success"] = (not circuit_problems, "; ".join(circuit_problems))
 
     if case["order_constraints"]:
-        bad = [p for p in case["order_constraints"] if not in_order(used, p)]
+        bad = [p for p in case["order_constraints"] if not in_order(canonical, p)]
         checks["workflow_completion"] = (not bad and not missing, f"order {bad}" if bad else "")
 
     want_words = case["answer_must_contain"]

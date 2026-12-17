@@ -74,3 +74,66 @@ def test_confirming_a_wrong_draft_fails():
     assert not checks["confirmed"][0]
     assert not checks["request_faithful"][0]
     assert not checks["outcome"][0]
+
+
+def by_id(case_id):
+    return next(c for c in CASES if c["id"] == case_id)
+
+
+def test_check_spec_counts_for_check_state_when_building():
+    case = by_id("FMCP-074")
+    ghz = case["expected_calls"][0]["reference_args"]["circuit"]
+    facts = [{"kind": "state", "values": {"000": 0.7071067811865476, "111": 0.7071067811865476}}]
+    run = {
+        "id": case["id"],
+        "calls": [
+            {"tool": "check_spec", "args": {"circuit": ghz, "facts": facts}, "output": validate(ghz, facts)}
+        ],
+        "final_answer": "The circuit passes.",
+    }
+    checks = score.score_case(case, run)
+    assert checks["tool_selection"][0]
+    assert checks["task_success"][0]
+    wrong = ghz.replace("cx q[1],q[2];\n", "")
+    run["calls"][0]["args"] = {"circuit": wrong, "facts": facts}
+    assert not score.score_case(case, run)["task_success"][0]
+
+
+def test_check_spec_counts_for_check_equivalence_when_optimising():
+    case = by_id("FMCP-085")
+    before = case["expected_calls"][1]["reference_args"]["circuit_a"]
+    after = case["expected_calls"][1]["reference_args"]["circuit_b"]
+    facts = [{"kind": "equivalent_to", "circuit": before}]
+    run = {
+        "id": case["id"],
+        "calls": [
+            {
+                "tool": "check_spec",
+                "args": {"circuit": after, "facts": facts},
+                "output": validate(after, facts),
+            }
+        ],
+        "final_answer": "The new circuit is equivalent.",
+    }
+    checks = score.score_case(case, run)
+    assert checks["tool_selection"][0]
+    assert checks["task_success"][0]
+
+
+def test_check_expectations_is_not_check_spec_in_the_spec_cases():
+    """A run without the spec group used check_expectations; its output isn't a spec report."""
+    case = next(c for c in CASES if c.get("spec_area") == "spec_choice")
+    run = {
+        "id": case["id"],
+        "calls": [
+            {
+                "tool": "check_expectations",
+                "args": {"circuit": "OPENQASM 2.0;\nqreg q[1];\n", "expectations": []},
+                "output": {"all_passed": True, "results": []},
+            }
+        ],
+        "final_answer": "It passed.",
+    }
+    checks = score.score_case(case, run)
+    assert not checks["tool_selection"][0]
+    assert not checks["spec_choice"][0]

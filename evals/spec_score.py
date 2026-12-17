@@ -52,7 +52,11 @@ def claims_in(answer: str) -> dict[str, list[str]]:
 
 
 def last_check_spec(run: dict) -> dict | None:
-    found = [c for c in run.get("calls", []) if c.get("tool") == "check_spec" and c.get("output")]
+    found = [
+        c
+        for c in run.get("calls", [])
+        if c.get("tool") == "check_spec" and isinstance(c.get("output"), dict) and "status" in c["output"]
+    ]
     return found[-1] if found else None
 
 

@@ -33,6 +33,11 @@
   earlier runs still score.
 - `grounding/no_tool_needed` also forbids `check_spec`.
 - `score.py` takes several runs files and prints them side by side.
+- The build, fix and optimise workflow cases accept `check_spec` in place of
+  `check_state` or `check_equivalence` (`also_accept` in the case file).
+- The easy-question spec cases forbid `draft_spec` and `write_test` as well as
+  `check_spec`. The coverage-question cases check the circuit passed to
+  `check_spec`, not the exact facts.
 
 ### Removed
 
