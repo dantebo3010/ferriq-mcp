@@ -191,29 +191,34 @@ Two graders score each answer.
 
 ### Latest run
 
-This run covers the first 200 cases, before the spec group existed. The 80
-spec cases have no recorded agent run yet.
+Across the first 200 cases the assistant got every argument right, and every
+circuit it wrote passed its state check. On the judge's rubric it scored 0.96
+for groundedness, 0.99 for calibration against the tools' stated limits, and
+0.95 for numeric accuracy. It chose the right tool 90% of the time. On very
+large or oddly formatted circuits it sometimes reasoned about the answer
+instead of running the tool, and in one case it reported a value it had worked
+out by hand rather than surfacing the error the tool returned.
 
-| Measure | Grader | Result |
-| --- | --- | --- |
-| Correct arguments | Automatic | Every case |
-| Circuits that pass their state check | Automatic | Every circuit |
-| Right tool chosen | Automatic | 90% |
-| Groundedness | LLM judge | 0.96 |
-| Calibration against the tools' stated limits | LLM judge | 0.99 |
-| Numeric accuracy | LLM judge | 0.95 |
+### What adding the flow tool did to the assistant
 
-The run also caught the mistakes that matter:
+We re-ran those same 200 cases with the flow group loaded, so the assistant
+saw 13 tools instead of 12, and compared the two runs. The work it produced
+stayed correct: argument correctness held at 100%, and the faithfulness and
+circuit checks did not move. But its tool choice got worse. Right-tool-chosen
+fell from 90% to 80%, and 21 cases that passed before now failed against only 2
+that recovered. That lopsided shift is a real effect, not run-to-run noise.
 
-- On very large or oddly formatted circuits, the assistant sometimes reasons
-  about the answer instead of running the tool.
-- In one case it reported a value it had worked out by hand instead of
-  surfacing the error the tool returned.
+Part of it is the tool working as intended: 17 cases reached for `flow_validate`
+to check a circuit before presenting it, mostly in the build-and-verify band.
+The larger part is distraction. The new failures were unrelated introspection,
+tutor and batch cases where the assistant skipped the tool it needed and
+answered more directly. Adding a thirteenth tool making choices worse on tasks
+that never needed it is the reason tools ship in groups and only two load by
+default.
 
 Because the server is checked on its own, a failure here points at the
-assistant rather than the simulator. Running the same tasks against a
-different model gives scores you can compare directly. To run it yourself, see
-[evals/agent-harness](evals/agent-harness/README.md).
+assistant rather than the simulator. To run it yourself, or to reproduce the
+comparison, see [evals/agent-harness](evals/agent-harness/README.md).
 
 ## Conventions
 
