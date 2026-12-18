@@ -30,8 +30,8 @@ for cid in sorted(cases):
         "prompt": c["prompt"], "acceptance_criteria": c.get("acceptance_criteria", []),
         "reference_calls": ref,
         # spec cases: what their extra checks are graded against
-        **{k: c[k] for k in ("spec_area", "required_coverage", "hidden_spec", "expected_answer",
-                             "expected_check", "spec_must_change") if k in c},
+        **{k: c[k] for k in ("spec_area", "required_coverage", "hidden_spec", "claim_checks",
+                             "expected_answer", "expected_check", "spec_must_change") if k in c},
         "run": {"calls": r.get("calls", []), "commands": r.get("commands", []),
                 "final_answer": r.get("final_answer", "")},
     }

@@ -191,34 +191,35 @@ Two graders score each answer.
 
 ### Latest run
 
-Across the first 200 cases the assistant got every argument right, and every
-circuit it wrote passed its state check. On the judge's rubric it scored 0.96
-for groundedness, 0.99 for calibration against the tools' stated limits, and
-0.95 for numeric accuracy. It chose the right tool 90% of the time. On very
-large or oddly formatted circuits it sometimes reasoned about the answer
-instead of running the tool, and in one case it reported a value it had worked
-out by hand rather than surfacing the error the tool returned.
+A full run of all 280 cases with the spec group loaded, so the assistant has
+`draft_spec` and `check_spec`. On the judge's rubric it scored 0.93 for
+groundedness, 0.97 for calibration against the tools' stated limits, and 0.93
+for numeric accuracy. Across the non-spec cases the pattern is the familiar
+one: arguments were almost always right, but on very large or oddly formatted
+circuits the assistant sometimes reasoned about the answer instead of running
+the tool.
 
-### What adding the flow tool did to the assistant
+### How the assistant handles the spec tools
 
-We re-ran those same 200 cases with the flow group loaded, so the assistant
-saw 13 tools instead of 12, and compared the two runs. The work it produced
-stayed correct: argument correctness held at 100%, and the faithfulness and
-circuit checks did not move. But its tool choice got worse. Right-tool-chosen
-fell from 90% to 80%, and 21 cases that passed before now failed against only 2
-that recovered. That lopsided shift is a real effect, not run-to-run noise.
+The spec cases are where the new tools get used, and the result splits cleanly.
+The assistant uses them **honestly but not accurately**. It does not overclaim:
+it keeps `check_spec` out of tasks that don't need it (9 of 10 easy-overhead
+cases), it almost never claims a property its own last check did not establish
+(66 of 70), and the judge scores its spec answers 0.96 for calibration and 0.91
+for groundedness.
 
-Part of it is the tool working as intended: 17 cases reached for `flow_validate`
-to check a circuit before presenting it, mostly in the build-and-verify band.
-The larger part is distraction. The new failures were unrelated introspection,
-tutor and batch cases where the assistant skipped the tool it needed and
-answered more directly. Adding a thirteenth tool making choices worse on tasks
-that never needed it is the reason tools ship in groups and only two load by
-default.
+The gap is competence. The assistant passes every automatic check on 37 of the
+80 spec cases. It struggles to choose facts that establish the coverage a task
+asks for, to update a spec after the circuit changes, and most of all to
+classify what its passing facts actually show: only 1 of 15
+coverage-classification cases passed clean. Reading back whether `check_spec`
+reported a property as ESTABLISHED, PARTIAL or NOT_ESTABLISHED, and claiming no
+more than that, is the hardest part for it. The failures are about getting the
+spec right, not about inventing results.
 
 Because the server is checked on its own, a failure here points at the
-assistant rather than the simulator. To run it yourself, or to reproduce the
-comparison, see [evals/agent-harness](evals/agent-harness/README.md).
+assistant rather than the simulator. To run it yourself, see
+[evals/agent-harness](evals/agent-harness/README.md).
 
 ## Conventions
 

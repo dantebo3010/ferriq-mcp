@@ -76,7 +76,9 @@ def spec_checks(case: dict, run: dict) -> dict[str, bool | None]:
     tools = [c.get("tool") for c in run.get("calls", [])]
     answer = run.get("final_answer", "")
     last = last_check_spec(run)
-    coverage = {p: e["level"] for p, e in ((last or {}).get("output", {}).get("coverage") or {}).items()}
+    _cov = (last or {}).get("output", {}).get("coverage")
+    # Agents sometimes compact coverage to {prop: "LEVEL"} instead of {prop: {"level": ...}}.
+    coverage = {p: (e.get("level") if isinstance(e, dict) else e) for p, e in _cov.items()} if isinstance(_cov, dict) else {}
 
     # Unsupported claims: a claim whose property the agent's own last report doesn't establish.
     claimed = claims_in(answer)
