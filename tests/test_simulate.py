@@ -55,7 +55,6 @@ def test_inspect_circuit(bell):
     assert "H" in r["drawing"]
 
 
-
 def test_sample_shots_upper_limit(bell):
     from ferriq_mcp.limits import MAX_SHOTS
 

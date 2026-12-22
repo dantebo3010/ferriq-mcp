@@ -93,9 +93,8 @@ def test_write_test_catches_wrong_circuit(bell):
         namespace["test_circuit"]()
 
 
-
 def test_step_through_tutor_qubit_limit():
-    from ferriq_mcp.limits import MAX_TUTOR_QUBITS
+    from ferriq_mcp.groups.tutor import MAX_TUTOR_QUBITS
 
     src = qasm(MAX_TUTOR_QUBITS + 1, "h q[0];")
     with pytest.raises(ToolError):
@@ -108,4 +107,4 @@ def test_step_through_stops_at_max_steps():
     src = qasm(1, "x q[0];" * 70)
     result = step_through(src, max_steps=100)
     assert len(result["steps"]) == MAX_STEPS + 1
-    assert "stopped" in str(result.get("note"))
+    assert "Stopped" in str(result.get("note"))
